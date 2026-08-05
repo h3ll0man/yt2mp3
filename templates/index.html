@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube → MP3</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: linear-gradient(135deg, #1e1e2f, #2d2d44);
+      color: #f5f5f7;
+    }
+    .card {
+      background: #26263a;
+      padding: 2.5rem;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+      width: 100%;
+      max-width: 460px;
+    }
+    h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+    p.sub { margin: 0 0 1.5rem; color: #a0a0b8; font-size: 0.9rem; }
+    input[type="text"] {
+      width: 100%;
+      padding: 0.8rem 1rem;
+      border: 1px solid #3a3a55;
+      border-radius: 10px;
+      background: #1c1c2b;
+      color: #fff;
+      font-size: 1rem;
+    }
+    input[type="text"]:focus { outline: none; border-color: #ff4b5c; }
+    button {
+      margin-top: 1rem;
+      width: 100%;
+      padding: 0.8rem;
+      border: none;
+      border-radius: 10px;
+      background: #ff4b5c;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover:not(:disabled) { background: #ff6675; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { margin-top: 1.25rem; font-size: 0.9rem; min-height: 1.2rem; }
+    .bar {
+      margin-top: 0.75rem;
+      height: 8px;
+      background: #1c1c2b;
+      border-radius: 6px;
+      overflow: hidden;
+      display: none;
+    }
+    .bar > div {
+      height: 100%;
+      width: 0%;
+      background: #ff4b5c;
+      transition: width 0.3s;
+    }
+    .error { color: #ff8a8a; }
+    .warn {
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      background: #40332a;
+      border: 1px solid #6b4f38;
+      border-radius: 10px;
+      color: #f0c48a;
+      font-size: 0.85rem;
+    }
+    a.dl {
+      display: inline-block;
+      margin-top: 1rem;
+      color: #6fd3ff;
+      font-weight: 600;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>YouTube → MP3</h1>
+    <p class="sub">Paste a YouTube link to extract the audio as MP3.</p>
+
+    {% if not ffmpeg %}
+    <div class="warn">
+      ⚠️ ffmpeg was not detected on this system. MP3 conversion is disabled
+      until ffmpeg is installed and available on your PATH.
+    </div>
+    {% endif %}
+
+    <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." />
+    <button id="go" {% if not ffmpeg %}disabled{% endif %}>Extract MP3</button>
+
+    <div class="bar"><div id="fill"></div></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const btn = document.getElementById("go");
+    const urlInput = document.getElementById("url");
+    const statusEl = document.getElementById("status");
+    const bar = document.querySelector(".bar");
+    const fill = document.getElementById("fill");
+    let poll = null;
+
+    function setStatus(msg, isError) {
+      statusEl.innerHTML = "";
+      statusEl.textContent = msg;
+      statusEl.className = "status" + (isError ? " error" : "");
+    }
+
+    function reset() {
+      btn.disabled = false;
+      btn.textContent = "Extract MP3";
+    }
+
+    async function start() {
+      const url = urlInput.value.trim();
+      if (!url) { setStatus("Please enter a URL.", true); return; }
+
+      btn.disabled = true;
+      btn.textContent = "Working…";
+      setStatus("Submitting…");
+      bar.style.display = "block";
+      fill.style.width = "0%";
+
+      try {
+        const res = await fetch("/api/convert", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (!res.ok) { setStatus(data.error || "Request failed.", true); reset(); return; }
+        pollStatus(data.job_id);
+      } catch (e) {
+        setStatus("Network error.", true);
+        reset();
+      }
+    }
+
+    function pollStatus(jobId) {
+      poll = setInterval(async () => {
+        try {
+          const res = await fetch("/api/status/" + jobId);
+          const data = await res.json();
+          if (data.status === "downloading") {
+            setStatus("Downloading… " + (data.percent || 0) + "%");
+            fill.style.width = (data.percent || 0) + "%";
+          } else if (data.status === "converting") {
+            setStatus("Converting to MP3…");
+            fill.style.width = "100%";
+          } else if (data.status === "queued") {
+            setStatus("Queued…");
+          } else if (data.status === "done") {
+            clearInterval(poll);
+            fill.style.width = "100%";
+            statusEl.className = "status";
+            statusEl.textContent = "Done: " + (data.title || "audio") + " ";
+            const a = document.createElement("a");
+            a.href = "/api/download/" + jobId;
+            a.className = "dl";
+            a.textContent = "⬇ Download MP3";
+            statusEl.appendChild(a);
+            reset();
+          } else if (data.status === "error") {
+            clearInterval(poll);
+            setStatus("Error: " + (data.error || "conversion failed"), true);
+            bar.style.display = "none";
+            reset();
+          }
+        } catch (e) {
+          clearInterval(poll);
+          setStatus("Lost connection to server.", true);
+          reset();
+        }
+      }, 1000);
+    }
+
+    btn.addEventListener("click", start);
+    urlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !btn.disabled) start();
+    });
+  </script>
+</body>
+</html>

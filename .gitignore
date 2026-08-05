@@ -1,0 +1,22 @@
+# Large Windows binaries / bundled runtimes (exceed GitHub limits)
+yt2mp3-windows.zip
+yt2mp3-windows/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Build artifacts
+build/
+dist/
+*.spec
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
