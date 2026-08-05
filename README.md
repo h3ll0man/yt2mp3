@@ -1,4 +1,12 @@
-# YouTube → MP3
+# YT2MP3
+
+🎧 YT2MP3 — A Simple, Trusted YouTube‑to‑MP3 Converter
+Tired of sketchy, ad‑filled websites just to convert your own YouTube videos to MP3? YT2MP3 is a clean, lightweight desktop app that makes personal video-to-audio conversion fast, safe, and straightforward.
+
+Built as an educational and experimental project, YT2MP3 shows how local media processing can be done without relying on third‑party services or questionable online tools. Everything runs on your machine, giving you full control over your workflow.
+
+Use it to convert videos you created, content you have permission to download, or media explicitly licensed for free distribution. No tracking, no ads, no mystery servers—just a simple tool that does exactly what you expect.
+
 
 A small Flask web app that extracts the audio track from a YouTube video and
 serves it back as an MP3 download. Powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp)
